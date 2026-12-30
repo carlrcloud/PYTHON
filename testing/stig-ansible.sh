@@ -1,4 +1,53 @@
-# Create directory for STIG execution evidence
+###########################
+sudo mkdir -p /var/log/ami-build
+
+set -o pipefail
+
+sudo ansible-playbook -i "localhost," -c local stig.yml \
+    2>&1 | sudo tee /var/log/ami-build/stig-ansible.log
+
+ANSIBLE_STATUS=$?
+
+echo "$ANSIBLE_STATUS" | sudo tee /var/log/ami-build/stig-exit-code
+
+exit "$ANSIBLE_STATUS"
+
+#########################
+# Validate STIG Ansible playbook execution
+
+STIG_LOG="/var/log/ami-build/stig-ansible.log"
+STIG_STATUS="/var/log/ami-build/stig-exit-code"
+
+if [[ -s "$STIG_LOG" && -f "$STIG_STATUS" ]]; then
+
+    ANSIBLE_STATUS=$(cat "$STIG_STATUS")
+
+    if [[ "$ANSIBLE_STATUS" == "0" ]] &&
+       grep -q "PLAY RECAP" "$STIG_LOG"; then
+
+        check_status 0 "Security: STIG Ansible playbook completed successfully"
+
+    else
+
+        check_status 1 "Security: STIG Ansible playbook execution failed"
+
+    fi
+
+    echo "" >> "$LOG_FILE"
+    echo "STIG Ansible Execution Summary" >> "$LOG_FILE"
+    echo "----------------------------------------" >> "$LOG_FILE"
+
+    sed -n '/^PLAY RECAP/,$p' "$STIG_LOG" >> "$LOG_FILE"
+
+    echo "" >> "$LOG_FILE"
+
+else
+
+    check_status 1 "Security: STIG Ansible execution report is missing"
+
+fi
+
+############ Create directory for STIG execution evidence
 sudo mkdir -p /var/log/ami-build || exit 1
 
 # Enable pipeline failure detection
